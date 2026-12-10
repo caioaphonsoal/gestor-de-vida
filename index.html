@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gestor">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Gestor de Vida</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#0f1115;color:#e9ecf1;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100vh;padding:max(32px,env(safe-area-inset-top)) 20px 32px}
+main{max-width:440px;margin:0 auto}
+img{width:72px;height:72px;border-radius:18px;display:block;margin-bottom:18px}
+h1{font-size:28px;line-height:1.1;margin-bottom:8px}
+p{color:#9aa3b2;margin-bottom:18px}
+label{display:block;font-size:13px;color:#9aa3b2;margin-bottom:14px}
+input{display:block;width:100%;margin-top:6px;padding:13px 14px;font-size:16px;border-radius:12px;border:1px solid #2a2f3a;background:#181b22;color:#e9ecf1}
+button{width:100%;padding:14px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:#4ade80;color:#06240f;cursor:pointer}
+button:disabled{opacity:.6}
+#msg{margin-top:14px;min-height:1.5em;color:#f87171}
+#boot{color:#9aa3b2;text-align:center;margin-top:40vh}
+</style>
+</head>
+<body>
+<div id="boot">Abrindo…</div>
+<main id="setup" hidden>
+ <img src="icon-192.png" alt="">
+ <h1>Gestor de Vida</h1>
+ <p>Para entrar, informe o repositório de dados e a chave de acesso do GitHub. Isso é feito uma vez por aparelho; depois o app abre e salva mesmo sem internet.</p>
+ <form id="f">
+  <label>Repositório de dados<input id="repo" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="usuario/repositorio"></label>
+  <label>Chave de acesso (token)<input id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <button id="go" type="submit">Entrar</button>
+ </form>
+ <div id="msg"></div>
+</main>
+<script>
+(function(){
+ if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
+ var app=null;try{app=localStorage.getItem("gv.app")}catch(e){}
+ if(app){
+  var run=function(){document.open();document.write(app);document.close()};
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",run);else run();
+  return;
+ }
+ document.getElementById("boot").hidden=true;document.getElementById("setup").hidden=false;
+ var h=location.hostname,repo=document.getElementById("repo");
+ if(/\.github\.io$/.test(h))repo.value=h.split(".")[0]+"/gestor-de-vida-dados";
+ function dec(s){return new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,"")),function(c){return c.charCodeAt(0)}))}
+ document.getElementById("f").addEventListener("submit",function(ev){ev.preventDefault();
+  var r=repo.value.trim().replace(/^https?:\/\/github\.com\//,"").replace(/\/$/,""),t=document.getElementById("tok").value.trim(),msg=document.getElementById("msg"),b=document.getElementById("go");
+  if(!/^[\w.-]+\/[\w.-]+$/.test(r)||!t){msg.textContent="Preencha o repositório e a chave.";return}
+  b.disabled=true;b.textContent="Entrando…";msg.textContent="";
+  fetch("https://api.github.com/repos/"+r+"/contents/app.html",{cache:"no-store",headers:{Authorization:"Bearer "+t,Accept:"application/vnd.github+json"}})
+  .then(function(x){if(!x.ok)throw x.status;return x.json()})
+  .then(function(j){var html=dec(j.content||"");if(html.length<1000)throw "vazio";
+   localStorage.setItem("gv.app",html);localStorage.setItem("gv.appSha",j.sha);
+   var sy={};try{sy=JSON.parse(localStorage.getItem("gv.sync")||"{}")}catch(e){}
+   sy.repo=r;sy.token=t;sy.t=sy.t||{};sy.h=sy.h||{};localStorage.setItem("gv.sync",JSON.stringify(sy));
+   location.reload()})
+  .catch(function(e){b.disabled=false;b.textContent="Entrar";
+   msg.textContent=e===401||e===403?"Chave inválida ou sem permissão neste repositório.":e===404?"Não achei o app nesse repositório. Confira o nome e se a chave tem acesso a ele.":"Não consegui conectar. Verifique a internet e tente de novo."})
+ });
+})();
+</script>
+</body>
+</html>
